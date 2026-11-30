@@ -2,7 +2,7 @@
 
 Microservicio administrador de tópicos Kafka para AndesStay.
 
-Spring Boot 3.4.3 / Java 21. API interna en el puerto 8086. No tiene ruta en el API Gateway.
+Spring Boot 3.4.3 / Java 21. API interna en el puerto 8086. En la EC2 este servicio no se publica: queda solo en backend-net y no tiene ruta en el API Gateway.
 
 El `docker-compose.yml` de esta carpeta levanta un Kafka de un nodo con `apache/kafka:3.8.1` para esta máquina. No reemplaza el compose de `andesstay-infra`.
 

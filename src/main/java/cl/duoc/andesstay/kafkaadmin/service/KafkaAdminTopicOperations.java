@@ -1,6 +1,10 @@
 package cl.duoc.andesstay.kafkaadmin.service;
 
 import cl.duoc.andesstay.kafkaadmin.dto.CreateTopicRequest;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,9 +22,13 @@ import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.config.TopicConfig;
+import org.apache.kafka.common.errors.BrokerNotAvailableException;
+import org.apache.kafka.common.errors.DisconnectException;
 import org.apache.kafka.common.errors.InvalidConfigurationException;
 import org.apache.kafka.common.errors.InvalidPartitionsException;
 import org.apache.kafka.common.errors.InvalidReplicationFactorException;
+import org.apache.kafka.common.errors.InvalidTopicException;
+import org.apache.kafka.common.errors.NetworkException;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.springframework.stereotype.Component;
@@ -105,10 +113,10 @@ public class KafkaAdminTopicOperations implements KafkaTopicOperations {
 		}
 		catch (InterruptedException failure) {
 			Thread.currentThread().interrupt();
-			throw new IllegalStateException("kafka admin request interrupted", failure);
+			throw new KafkaUnavailableException(failure);
 		}
 		catch (TimeoutException failure) {
-			throw new IllegalStateException("kafka admin request timed out", failure);
+			throw new KafkaUnavailableException(failure);
 		}
 		catch (ExecutionException failure) {
 			throw mapFailure(failure, name);
@@ -129,7 +137,52 @@ public class KafkaAdminTopicOperations implements KafkaTopicOperations {
 			String message = cause.getMessage() == null ? "invalid topic configuration" : cause.getMessage();
 			return new IllegalArgumentException(message);
 		}
+		if (cause instanceof InvalidTopicException || hasCause(failure, InvalidTopicException.class)) {
+			return new IllegalArgumentException("invalid topic name");
+		}
+		if (isClientUnavailable(failure)) {
+			return new KafkaUnavailableException(failure);
+		}
 		return new IllegalStateException("kafka admin request failed", failure);
+	}
+
+	private boolean hasCause(Throwable failure, Class<? extends Throwable> type) {
+		Throwable current = failure;
+		while (current != null) {
+			if (type.isInstance(current)) {
+				return true;
+			}
+			Throwable next = current.getCause();
+			if (next == current) {
+				return false;
+			}
+			current = next;
+		}
+		return false;
+	}
+
+	private boolean isClientUnavailable(Throwable failure) {
+		Throwable current = failure;
+		while (current != null) {
+			if (current instanceof TimeoutException
+					|| current instanceof InterruptedException
+					|| current instanceof ConnectException
+					|| current instanceof UnknownHostException
+					|| current instanceof NoRouteToHostException
+					|| current instanceof SocketTimeoutException
+					|| current instanceof DisconnectException
+					|| current instanceof NetworkException
+					|| current instanceof BrokerNotAvailableException
+					|| current instanceof org.apache.kafka.common.errors.TimeoutException) {
+				return true;
+			}
+			Throwable next = current.getCause();
+			if (next == current) {
+				return false;
+			}
+			current = next;
+		}
+		return false;
 	}
 
 	private Throwable unwrap(Throwable failure) {

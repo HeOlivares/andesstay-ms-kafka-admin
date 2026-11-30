@@ -1,5 +1,6 @@
 package cl.duoc.andesstay.kafkaadmin.web;
 
+import cl.duoc.andesstay.kafkaadmin.service.KafkaUnavailableException;
 import cl.duoc.andesstay.kafkaadmin.service.ResourceNotFoundException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -35,5 +36,11 @@ public class ApiExceptionHandler {
 	public ResponseEntity<Map<String, String>> unreadable(HttpMessageNotReadableException failure) {
 		return ResponseEntity.status(HttpStatus.BAD_REQUEST)
 				.body(Map.of("error", "request body is invalid or malformed JSON"));
+	}
+
+	@ExceptionHandler(KafkaUnavailableException.class)
+	public ResponseEntity<Map<String, String>> unavailable(KafkaUnavailableException failure) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+				.body(Map.of("error", "kafka is unavailable"));
 	}
 }

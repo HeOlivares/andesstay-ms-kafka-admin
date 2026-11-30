@@ -12,6 +12,7 @@ public record CreateTopicRequest(
 		@NotBlank(message = "must not be blank")
 		@Size(max = 249, message = "must be at most 249 characters")
 		@Pattern(regexp = "[a-zA-Z0-9._-]+", message = "must contain only letters, digits, '.', '_' or '-'")
+		@Pattern(regexp = "(?!\\.{1,2}$).*", message = "must not be '.' or '..'")
 		String name,
 		@NotNull(message = "must not be null")
 		@Min(value = 1, message = "must be at least 1")

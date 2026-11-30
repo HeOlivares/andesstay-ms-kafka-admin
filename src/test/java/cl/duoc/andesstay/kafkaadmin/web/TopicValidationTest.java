@@ -102,6 +102,18 @@ class TopicValidationTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {".", ".."})
+	void dotOnlyNameReturns400(String name) throws Exception {
+		mockMvc.perform(post("/api/topics")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(topicJson(name, 1, 1, 86_400_000, "delete")))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("name must not be '.' or '..'"));
+
+		verifyNoInteractions(operations);
+	}
+
+	@ParameterizedTest
 	@ValueSource(strings = {"reservations.events", "reservations.activity"})
 	void postReservedTopicReturns400(String name) throws Exception {
 		mockMvc.perform(post("/api/topics")

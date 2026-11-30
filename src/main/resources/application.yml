@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8086}
+
+spring:
+  application:
+    name: andesstay-ms-kafka-admin
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+
+andesstay:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

@@ -137,13 +137,7 @@ class TopicApiIT {
 						.content(topicJson("h05-describe", 2, 1, 3_600_000, "compact")))
 				.andExpect(status().isCreated());
 
-		mockMvc.perform(get("/api/topics/h05-describe"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.name").value("h05-describe"))
-				.andExpect(jsonPath("$.partitions").value(2))
-				.andExpect(jsonPath("$.replicationFactor").value(1))
-				.andExpect(jsonPath("$.retentionMs").value(3_600_000))
-				.andExpect(jsonPath("$.cleanupPolicy").value("compact"));
+		assertDescribedTopic("/api/topics/h05-describe", "h05-describe", 2, 1, 3_600_000, "compact");
 	}
 
 	@Test
@@ -189,20 +183,20 @@ class TopicApiIT {
 						TopicConfig.CLEANUP_POLICY_CONFIG, "compact"));
 				admin.createTopics(List.of(events, activity)).all().get(15, TimeUnit.SECONDS);
 
-				mockMvc.perform(get("/api/topics/reservations.events"))
-						.andExpect(status().isOk())
-						.andExpect(jsonPath("$.name").value("reservations.events"))
-						.andExpect(jsonPath("$.partitions").value(1))
-						.andExpect(jsonPath("$.replicationFactor").value(1))
-						.andExpect(jsonPath("$.retentionMs").value(86_400_000))
-						.andExpect(jsonPath("$.cleanupPolicy").value("delete"));
-				mockMvc.perform(get("/api/topics/reservations.activity"))
-						.andExpect(status().isOk())
-						.andExpect(jsonPath("$.name").value("reservations.activity"))
-						.andExpect(jsonPath("$.partitions").value(2))
-						.andExpect(jsonPath("$.replicationFactor").value(1))
-						.andExpect(jsonPath("$.retentionMs").value(604_800_000))
-						.andExpect(jsonPath("$.cleanupPolicy").value("compact"));
+				assertDescribedTopic(
+						"/api/topics/reservations.events",
+						"reservations.events",
+						1,
+						1,
+						86_400_000,
+						"delete");
+				assertDescribedTopic(
+						"/api/topics/reservations.activity",
+						"reservations.activity",
+						2,
+						1,
+						604_800_000,
+						"compact");
 
 				mockMvc.perform(post("/api/topics")
 								.contentType(MediaType.APPLICATION_JSON)
@@ -213,9 +207,13 @@ class TopicApiIT {
 						.andExpect(status().isBadRequest())
 						.andExpect(jsonPath("$.error").value("topic is reserved: reservations.activity"));
 
-				mockMvc.perform(get("/api/topics/reservations.activity"))
-						.andExpect(status().isOk())
-						.andExpect(jsonPath("$.cleanupPolicy").value("compact"));
+				assertDescribedTopic(
+						"/api/topics/reservations.activity",
+						"reservations.activity",
+						2,
+						1,
+						604_800_000,
+						"compact");
 			}
 			finally {
 				deleteTopicsQuietly(admin, "reservations.events", "reservations.activity");
@@ -294,6 +292,39 @@ class TopicApiIT {
 					.andExpect(jsonPath("$.assignments[1].topic").value(topic))
 					.andExpect(jsonPath("$.assignments[1].partition").value(1))
 					.andExpect(jsonPath("$.assignments[1].lag").value(4));
+		}
+	}
+
+	private void assertDescribedTopic(
+			String path,
+			String name,
+			int partitions,
+			int replicationFactor,
+			long retentionMs,
+			String cleanupPolicy) throws Exception {
+		MvcResult described = awaitDescribedTopic(path);
+		status().isOk().match(described);
+		jsonPath("$.name").value(name).match(described);
+		jsonPath("$.partitions").value(partitions).match(described);
+		jsonPath("$.replicationFactor").value(replicationFactor).match(described);
+		jsonPath("$.retentionMs").value(retentionMs).match(described);
+		jsonPath("$.cleanupPolicy").value(cleanupPolicy).match(described);
+	}
+
+	private MvcResult awaitDescribedTopic(String path) throws Exception {
+		long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
+		MvcResult last = null;
+		while (true) {
+			last = mockMvc.perform(get(path)).andReturn();
+			int httpStatus = last.getResponse().getStatus();
+			if (httpStatus == 200) {
+				return last;
+			}
+			if (httpStatus != 404 || System.nanoTime() >= deadline) {
+				status().isOk().match(last);
+				return last;
+			}
+			Thread.sleep(200);
 		}
 	}
 

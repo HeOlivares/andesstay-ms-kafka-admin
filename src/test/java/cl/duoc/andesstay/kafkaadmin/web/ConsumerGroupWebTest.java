@@ -3,6 +3,7 @@ package cl.duoc.andesstay.kafkaadmin.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -14,14 +15,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import cl.duoc.andesstay.kafkaadmin.service.KafkaAdminConsumerGroupOperations;
 import cl.duoc.andesstay.kafkaadmin.service.KafkaConsumerGroupService;
-import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.admin.AdminClient;
-import org.apache.kafka.clients.admin.ConsumerGroupListing;
-import org.apache.kafka.clients.admin.ListConsumerGroupsResult;
+import org.apache.kafka.clients.admin.ConsumerGroupDescription;
+import org.apache.kafka.clients.admin.DescribeConsumerGroupsResult;
+import org.apache.kafka.common.ConsumerGroupState;
 import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.Node;
 import org.apache.kafka.common.errors.DisconnectException;
+import org.apache.kafka.common.errors.GroupIdNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,12 +66,49 @@ class ConsumerGroupWebTest {
 	}
 
 	@Test
-	void connectionFailureReturns503WithoutClientMessage() throws Exception {
-		ListConsumerGroupsResult listed = mock(ListConsumerGroupsResult.class);
+	void missingGroupReturns404() throws Exception {
+		DescribeConsumerGroupsResult described = mock(DescribeConsumerGroupsResult.class);
 		@SuppressWarnings("unchecked")
-		KafkaFuture<Collection<ConsumerGroupListing>> groups = mock(KafkaFuture.class);
-		when(adminClient.listConsumerGroups()).thenReturn(listed);
-		when(listed.all()).thenReturn(groups);
+		KafkaFuture<Map<String, ConsumerGroupDescription>> groups = mock(KafkaFuture.class);
+		when(adminClient.describeConsumerGroups(anyCollection())).thenReturn(described);
+		when(described.all()).thenReturn(groups);
+		when(groups.get(anyLong(), any(TimeUnit.class)))
+				.thenThrow(new ExecutionException(new GroupIdNotFoundException("the group id does not exist")));
+
+		mockMvc.perform(get("/api/consumer-groups/h05-missing"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("consumer group not found: h05-missing"))
+				.andExpect(content().string(not(containsString("the group id does not exist"))));
+	}
+
+	@Test
+	void deadGroupReturns404() throws Exception {
+		DescribeConsumerGroupsResult described = mock(DescribeConsumerGroupsResult.class);
+		@SuppressWarnings("unchecked")
+		KafkaFuture<Map<String, ConsumerGroupDescription>> groups = mock(KafkaFuture.class);
+		ConsumerGroupDescription dead = new ConsumerGroupDescription(
+				"h05-dead",
+				false,
+				List.of(),
+				"",
+				ConsumerGroupState.DEAD,
+				new Node(1, "localhost", 9092));
+		when(adminClient.describeConsumerGroups(anyCollection())).thenReturn(described);
+		when(described.all()).thenReturn(groups);
+		when(groups.get(anyLong(), any(TimeUnit.class))).thenReturn(Map.of("h05-dead", dead));
+
+		mockMvc.perform(get("/api/consumer-groups/h05-dead"))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error").value("consumer group not found: h05-dead"));
+	}
+
+	@Test
+	void connectionFailureReturns503WithoutClientMessage() throws Exception {
+		DescribeConsumerGroupsResult described = mock(DescribeConsumerGroupsResult.class);
+		@SuppressWarnings("unchecked")
+		KafkaFuture<Map<String, ConsumerGroupDescription>> groups = mock(KafkaFuture.class);
+		when(adminClient.describeConsumerGroups(anyCollection())).thenReturn(described);
+		when(described.all()).thenReturn(groups);
 		when(groups.get(anyLong(), any(TimeUnit.class)))
 				.thenThrow(new ExecutionException(new DisconnectException("group coordinator unreachable")));
 

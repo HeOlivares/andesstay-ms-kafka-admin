@@ -1,7 +1,6 @@
 package cl.duoc.andesstay.kafkaadmin.service;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -11,11 +10,11 @@ import java.util.Set;
 import java.util.TreeSet;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.ConsumerGroupDescription;
-import org.apache.kafka.clients.admin.ConsumerGroupListing;
 import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
 import org.apache.kafka.clients.admin.MemberDescription;
 import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
+import org.apache.kafka.common.ConsumerGroupState;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.stereotype.Component;
 
@@ -30,27 +29,12 @@ public class KafkaAdminConsumerGroupOperations implements KafkaConsumerGroupOper
 
 	@Override
 	public Map<String, Object> describe(String groupId) {
-		Collection<ConsumerGroupListing> listings = KafkaAdminFutures.await(
-				adminClient.listConsumerGroups().all(),
-				KafkaAdminFutures.Target.GROUP,
-				groupId);
-		boolean found = false;
-		for (ConsumerGroupListing listing : listings) {
-			if (groupId.equals(listing.groupId())) {
-				found = true;
-				break;
-			}
-		}
-		if (!found) {
-			throw new ResourceNotFoundException("consumer group not found: " + groupId);
-		}
-
 		Map<String, ConsumerGroupDescription> described = KafkaAdminFutures.await(
 				adminClient.describeConsumerGroups(List.of(groupId)).all(),
 				KafkaAdminFutures.Target.GROUP,
 				groupId);
 		ConsumerGroupDescription description = described.get(groupId);
-		if (description == null) {
+		if (description == null || description.state() == ConsumerGroupState.DEAD) {
 			throw new ResourceNotFoundException("consumer group not found: " + groupId);
 		}
 

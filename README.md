@@ -31,22 +31,33 @@ Respuesta esperada cuando el broker local está arriba:
 
 ## API REST
 
+El servicio no tiene autenticación propia ni ruta en el API Gateway. En la EC2 sigue solo en `backend-net` y no se publica.
+
 | Método | Ruta | Descripción |
 | --- | --- | --- |
 | `GET` | `/api/health` | Estado del servicio y conexión al clúster |
 | `POST` | `/api/topics` | Crear tópico |
 | `GET` | `/api/topics` | Listar tópicos, sin los internos |
+| `GET` | `/api/topics/{name}` | Describir un tópico: `partitions`, `replicationFactor`, `retentionMs` y `cleanupPolicy` |
 | `DELETE` | `/api/topics/{name}` | Eliminar tópico |
+| `GET` | `/api/consumer-groups/{groupId}` | Estado del grupo, cantidad de miembros y lag por partición |
+
+`GET /api/topics/{name}` responde la misma forma que el `POST`. `reservations.events` y `reservations.activity` se pueden describir. Esos nombres siguen prohibidos solo en `POST` y `DELETE`.
+
+El listado omite los tópicos internos. El `GET` por nombre no los rechaza: si existen, se describen, también `__consumer_offsets`. Un 404 significa que el tópico no existe.
+
+`GET /api/consumer-groups/{groupId}` responde `groupId`, `state`, `members` (cantidad) y `assignments`. Cada assignment trae `topic`, `partition` y `lag`. El lag es el log-end offset menos el offset comprometido de esa partición. Si no hay offset comprometido, el lag es el log-end offset. Cada partición aparece una sola vez.
 
 ### Códigos HTTP
 
 | Código | Cuándo |
 | --- | --- |
 | `201` | Tópico creado |
-| `200` | Listado |
+| `200` | Listado, descripción de tópico o de consumer group |
 | `204` | Eliminación OK |
-| `400` | Dato inválido, nombre ya existente, o tópico reservado `reservations.events` / `reservations.activity` |
-| `404` | `DELETE` de un tópico que no existe, cuerpo `{"error":"..."}` |
+| `400` | Nombre inválido, vacío, `.` o `..`; dato inválido; nombre ya existente; o tópico reservado en `POST` y `DELETE`. Cuerpo `{"error":"..."}` |
+| `404` | Tópico o consumer group que no existe. Cuerpo `{"error":"..."}` |
+| `503` | Kafka caído, timeout o fallo de conexión del AdminClient. Cuerpo `{"error":"kafka is unavailable"}`, sin el mensaje del cliente |
 
 `replicationFactor` acepta 1, 2 o 3. En esta máquina el broker de un nodo solo puede crear réplica 1.
 

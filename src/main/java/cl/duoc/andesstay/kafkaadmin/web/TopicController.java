@@ -36,6 +36,11 @@ public class TopicController {
 		return kafkaTopicService.listTopics();
 	}
 
+	@GetMapping("/{name:.+}")
+	public Map<String, Object> describe(@PathVariable String name) {
+		return kafkaTopicService.describeTopic(name);
+	}
+
 	@DeleteMapping("/{name:.+}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void delete(@PathVariable String name) {

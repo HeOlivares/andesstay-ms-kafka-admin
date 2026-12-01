@@ -44,6 +44,11 @@ public class KafkaTopicService {
 		operations.delete(name);
 	}
 
+	public Map<String, Object> describeTopic(String name) {
+		KafkaResourceNames.requireValid(name);
+		return operations.describe(name);
+	}
+
 	private void rejectReserved(String name) {
 		if (RESERVED_TOPICS.contains(name)) {
 			throw new IllegalArgumentException("topic is reserved: " + name);

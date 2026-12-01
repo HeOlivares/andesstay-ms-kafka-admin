@@ -13,4 +13,6 @@ public interface KafkaTopicOperations {
 	void delete(String name);
 
 	List<Map<String, Object>> list();
+
+	Map<String, Object> describe(String name);
 }

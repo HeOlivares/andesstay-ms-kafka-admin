@@ -96,6 +96,38 @@ public class KafkaAdminTopicOperations implements KafkaTopicOperations {
 		return topics;
 	}
 
+	@Override
+	public Map<String, Object> describe(String name) {
+		Map<String, TopicDescription> descriptions = KafkaAdminFutures.await(
+				adminClient.describeTopics(Set.of(name)).allTopicNames(),
+				KafkaAdminFutures.Target.TOPIC,
+				name);
+		TopicDescription description = descriptions.get(name);
+		if (description == null || description.partitions().isEmpty()) {
+			throw new IllegalStateException("topic has no partitions: " + name);
+		}
+		List<ConfigResource> resources = List.of(new ConfigResource(ConfigResource.Type.TOPIC, name));
+		Map<ConfigResource, Config> described = KafkaAdminFutures.await(
+				adminClient.describeConfigs(resources).all(),
+				KafkaAdminFutures.Target.TOPIC,
+				name);
+		Config config = null;
+		for (Map.Entry<ConfigResource, Config> entry : described.entrySet()) {
+			if (name.equals(entry.getKey().name())) {
+				config = entry.getValue();
+				break;
+			}
+		}
+		int partitions = description.partitions().size();
+		int replicationFactor = description.partitions().get(0).replicas().size();
+		return KafkaTopicService.view(
+				name,
+				partitions,
+				replicationFactor,
+				Long.parseLong(configValue(config, TopicConfig.RETENTION_MS_CONFIG)),
+				configValue(config, TopicConfig.CLEANUP_POLICY_CONFIG));
+	}
+
 	private Set<String> listNames() {
 		return await(adminClient.listTopics(new ListTopicsOptions().listInternal(false)).names(), "");
 	}

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -13,6 +14,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cl.duoc.andesstay.kafkaadmin.dto.CreateTopicRequest;
 import cl.duoc.andesstay.kafkaadmin.service.KafkaTopicOperations;
 import cl.duoc.andesstay.kafkaadmin.service.KafkaTopicService;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -133,6 +136,65 @@ class TopicValidationTest {
 				.andExpect(jsonPath("$.error").value("topic is reserved: " + name));
 
 		verifyNoInteractions(operations);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {".", ".."})
+	void describeDotNameReturns400(String name) throws Exception {
+		mockMvc.perform(get("/api/topics/{name}", name))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("name must not be '.' or '..'"));
+
+		verifyNoInteractions(operations);
+	}
+
+	@Test
+	void describeBlankNameReturns400() throws Exception {
+		mockMvc.perform(get("/api/topics/{name}", " "))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("name must not be blank"));
+
+		verifyNoInteractions(operations);
+	}
+
+	@Test
+	void describeIllegalCharacterReturns400() throws Exception {
+		mockMvc.perform(get("/api/topics/{name}", "bad name"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("name must contain only letters, digits, '.', '_' or '-'"));
+
+		verifyNoInteractions(operations);
+	}
+
+	@Test
+	void describeTooLongNameReturns400() throws Exception {
+		mockMvc.perform(get("/api/topics/{name}", "a".repeat(250)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error").value("name must be at most 249 characters"));
+
+		verifyNoInteractions(operations);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"reservations.events", "reservations.activity"})
+	void describeReservedTopicIsAllowed(String name) throws Exception {
+		Map<String, Object> body = new LinkedHashMap<>();
+		body.put("name", name);
+		body.put("partitions", 1);
+		body.put("replicationFactor", 1);
+		body.put("retentionMs", 86_400_000L);
+		body.put("cleanupPolicy", "delete");
+		when(operations.describe(name)).thenReturn(body);
+
+		mockMvc.perform(get("/api/topics/{name}", name))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.name").value(name))
+				.andExpect(jsonPath("$.partitions").value(1))
+				.andExpect(jsonPath("$.replicationFactor").value(1))
+				.andExpect(jsonPath("$.retentionMs").value(86_400_000))
+				.andExpect(jsonPath("$.cleanupPolicy").value("delete"));
+
+		verify(operations).describe(name);
 	}
 
 	@Test
